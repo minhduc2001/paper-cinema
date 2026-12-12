@@ -11,6 +11,7 @@ on a page error, a clipping hero, a walk that does not arrive or a video whose f
                               [--audio] [--loop] [--paper-ratio 18] [--lufs -16] [--paper-gain 0]
                               [--paper-wav PATH] [--music-wav PATH]
                               [--png-frames] [--verify-frames N]
+                              [--gl auto|gpu|software] [--ready-timeout 300]
 
 --size: WxH, a ratio (9:16 = 1080x1920: the short side 1080) or a format (references/formats.md):
     1080p 1920x1080 | 720p | 1440p | 4k 3840x2160 | reel / story / tiktok / shorts / vertical 1080x1920 |
@@ -44,6 +45,11 @@ colour patches, read back to learn which range and matrix this encoder wrote (th
 tagged): without it blacks crush and colours shift. PNG screenshots are used instead (lossless frames, slower) with
 --png-frames, --safe, --ss above 1, an odd frame size, HTML drawn over the canvas (the fast path records the canvas
 alone), no WebCodecs, an encoder failure or a failed colour check. Every MP4's frame count is checked.
+
+Rendering (--gl). gpu: Chrome's GPU (WebGL on the graphics card). software: SwiftShader, the CPU WebGL renderer
+(--use-angle=swiftshader --enable-unsafe-swiftshader), for a Linux box, container or CI runner without a GPU: slow
+(seconds a frame at 1600x900) but the same image. auto (default): the GPU, and SwiftShader when the browser has no
+WebGL. The renderer in use is printed. --ready-timeout: seconds to wait for the hook's ready (default 300).
 
 Audio (--audio). The page's hook renders the stems (renderAudio: the paper sounds the harness logged, the score of
 H.setMusicRenderer); --paper-wav / --music-wav replace them with files of any format ffmpeg reads, cut to the clip.
@@ -138,6 +144,31 @@ def serve(root, upload_state):
     srv = Server(('127.0.0.1', 0), functools.partial(Handler, directory=root))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv.server_address[1], f'/__pc_chunk/{token}'
+
+
+GPU_ARGS = ['--enable-gpu', '--ignore-gpu-blocklist'] + (['--use-angle=d3d11'] if os.name == 'nt' else [])
+SOFTWARE_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+GL_PROBE = '''(() => { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+  if (!g) return null; const e = g.getExtension('WEBGL_debug_renderer_info');
+  return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER); })()'''
+
+
+def launch(p, mode):
+    """Headless Chrome (or Playwright's Chromium) and its WebGL renderer string (None: no WebGL)."""
+    def start(args):
+        try: b = p.chromium.launch(channel='chrome', headless=True, args=args)
+        except Exception: b = p.chromium.launch(headless=True, args=args)
+        pg = b.new_page()
+        try: gl = pg.evaluate(GL_PROBE)
+        except Exception: gl = None
+        pg.close()
+        return b, gl
+    b, gl = start(SOFTWARE_ARGS if mode == 'software' else GPU_ARGS)
+    if mode == 'auto' and not gl:
+        b.close()
+        b, gl = start(SOFTWARE_ARGS)
+        if gl: print('note: no GPU WebGL in this browser; rendering with SwiftShader (--gl software): slow but the same image')
+    return b, gl
 
 
 def safe_replace(src, dst):
@@ -522,7 +553,8 @@ def encode_mp4(source, colour, fps, n, mp4, paper_wav=None, music_wav=None, pape
         audio = ['-map', '0:v:0', '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
 
     tmp_mp4 = mp4 + '.tmp.mp4'
-    cmd += ['-vf', vf, '-frames:v', str(n), '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium' if colour else 'slow', '-crf', '18',
+    # -r on the output too: without it ffmpeg writes a raw H.264 input at 25 fps, duplicating frames and cutting the end
+    cmd += ['-vf', vf, '-r', fps_arg(fps), '-frames:v', str(n), '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium' if colour else 'slow', '-crf', '18',
             '-g', str(max(1, round(fps / 2))), '-bf', '2',
             '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
             *(audio or ['-an']), '-movflags', '+faststart', tmp_mp4]
@@ -555,6 +587,9 @@ def main():
     ap.add_argument('--paper-gain', type=float, default=0.0, help='without music: dB added to the paper stem (default 0: the kit\'s own level)')
     ap.add_argument('--png-frames', action='store_true', help='PNG screenshots per frame instead of WebCodecs (lossless frames, slower)')
     ap.add_argument('--verify-frames', type=int, default=0, help='extract N PNG frames from each final MP4 to look at')
+    ap.add_argument('--gl', choices=('auto', 'gpu', 'software'), default='auto',
+                    help='WebGL renderer: gpu, software (SwiftShader, no GPU needed) or auto (gpu, software when it has no WebGL)')
+    ap.add_argument('--ready-timeout', type=float, default=300.0, help='seconds to wait for the page\'s hook to be ready (default 300)')
     a = ap.parse_args()
     try:
         from playwright.sync_api import sync_playwright
@@ -575,9 +610,8 @@ def main():
     port, upload_url = serve(root, upload_state)
     failed = False
     with sync_playwright() as p:
-        args = ['--enable-gpu', '--ignore-gpu-blocklist'] + (['--use-angle=d3d11'] if os.name == 'nt' else [])
-        try: b = p.chromium.launch(channel='chrome', headless=True, args=args)
-        except Exception: b = p.chromium.launch(headless=True, args=args)
+        b, gl = launch(p, a.gl)
+        print(f'WebGL: {gl or "unavailable"}')
         logs, errors = [], []
         pg, cur = None, None
         for shot in (a.shots or ['overview']):
@@ -594,16 +628,19 @@ def main():
                 pg.on('requestfailed', lambda req: errors.append(f'request failed ({req.failure}) loading {req.url}') if req.resource_type in ('script', 'document') else None)
                 pg.goto(f'http://127.0.0.1:{port}/{page}?{q}')
                 ready, e0 = False, len(errors)   # an error on an earlier page is reported at the end, not here
-                deadline = time.monotonic() + 300.0
+                # polled with evaluate between frames, not wait_for_function: that polls on requestAnimationFrame, and a
+                # frame on a software renderer (SwiftShader) takes seconds, longer than any short wait
+                deadline = time.monotonic() + a.ready_timeout
                 while time.monotonic() < deadline and len(errors) == e0:
                     try:
-                        pg.wait_for_function(f'{hk} && {hk}.ready', timeout=300)
-                        ready = True
-                        break
+                        if pg.evaluate(f'!!({hk} && {hk}.ready)'):
+                            ready = True
+                            break
                     except Exception:
-                        pass
+                        pass   # the page is still navigating
+                    time.sleep(0.25)
                 if len(errors) > e0 or not ready:
-                    print('the page failed while loading:' if len(errors) > e0 else f'the page never became ready (no window.{hook}.ready after 300 s):')
+                    print('the page failed while loading:' if len(errors) > e0 else f'the page never became ready (no window.{hook}.ready after {a.ready_timeout:g} s):')
                     for e in errors: print('  PAGE ERROR', e)
                     for l in logs[:30]: print('  ', l[:300])
                     raise SystemExit(1)
