@@ -26,8 +26,9 @@ export const cuts = {
   petal: () => { const p = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const r = 0.5 * (1 - 0.35 * Math.max(0, Math.cos(a)) ** 3); p.push([Math.cos(a) * r, Math.sin(a) * r * 0.62]); } return p; },
   flake: () => { const p = []; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = i % 2 ? 0.2 : 0.5; p.push([Math.cos(a) * r, Math.sin(a) * r]); } return p; },
   disc: () => { const p = []; for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; p.push([Math.cos(a) * 0.5, Math.sin(a) * 0.5]); } return p; },
-  // smoke and steam as the source game cuts it: a round paper disc with a spiral cut printed on it (puffTexture)
-  puff: () => { const p = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; p.push([Math.cos(a) * 0.5, Math.sin(a) * 0.5]); } return p; },
+  // smoke and steam: a small scissor-cut paper scrap, round but not a perfect circle (a few uneven facets), with a faint
+  // spiral scored on it (puffTexture)
+  puff: () => { const p = []; for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, r = 0.5 * (0.86 + 0.14 * Math.sin(i * 2.7 + 0.6)); p.push([Math.cos(a) * r, Math.sin(a) * r * 0.9]); } return p; },
   streak: () => [[-0.035, -0.5], [0.035, -0.5], [0.035, 0.5], [-0.035, 0.5]],
   confetti: () => [[-0.4, -0.25], [0.4, -0.25], [0.4, 0.25], [-0.4, 0.25]],
   wing: () => [[0, 0.05], [0.3, 0.5], [0.72, 0.56], [0.95, 0.28], [0.7, 0.02], [0.82, -0.3], [0.5, -0.46], [0.12, -0.24]],
@@ -40,14 +41,17 @@ const shapeGeo = (cut, mirror = false) => {
   const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(mirror ? -x : x, y))));
   return g;
 };
-// the spiral cut on a puff disc (a thin pale-grey line, 1.6 turns), mapped onto the 'puff' cut's shape coordinates
+// the score on a puff scrap: a hairline, barely darker than the paper (about one turn), and a little fibre tooth, mapped
+// onto the 'puff' cut's shape coordinates; it reads as a pressed curl up close and as plain paper from the camera
 let _puffTex = null;
 const puffTexture = () => {
   if (_puffTex) return _puffTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#cfc7b9'; g.lineWidth = 5.5; g.lineCap = 'round'; g.beginPath();
-  for (let a = 0; a <= 9.5; a += 0.2) { const r = (0.07 + a * 0.062) / 0.9 * 64, x = 64 + (0.02 / 0.9) * 64 + Math.cos(a) * r, y = 64 - (0.05 / 0.9) * 64 + Math.sin(a) * r; if (a === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(150,135,110,${0.05 + 0.06 * rnd()})`; g.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 1); }
+  g.strokeStyle = '#e2dace'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
+  for (let a = 0; a <= 6.4; a += 0.2) { const r = (0.07 + a * 0.062) / 0.9 * 64, x = 64 + (0.02 / 0.9) * 64 + Math.cos(a) * r, y = 64 - (0.05 / 0.9) * 64 + Math.sin(a) * r; if (a === 0) g.moveTo(x, y); else g.lineTo(x, y); }
   g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.offset.set(0.5, 0.5);   // shape units (-0.5..0.5) -> uv
   return (_puffTex = t);
@@ -78,10 +82,11 @@ export function createLife({ scene, camera, heroHeight = 3.6, seed = 1, wind = [
   const gy = (x, z) => { const y = groundY ? groundY(x, z) : 0; return Number.isFinite(y) ? y : 0; };
   let night = 0, time = 0, nKind = 0;
   const factor = (k) => lerp(k.day ?? 1, k.night ?? 1, night);
-  const pool = (geo, n, { glow = 0, map = null } = {}) => {
+  const pool = (geo, n, { glow = 0, map = null, opacity = 1 } = {}) => {
     // Dead-matte Lambert (no GGX specular sheen, matching SKILL.md law 2) or unlit emissive for glowing fireflies/embers
+    const see = opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {};
     const mat = glow ? new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, toneMapped: false })
-      : new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, map });
+      : new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, map, ...see });
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
     m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(m); return m;
@@ -204,9 +209,10 @@ export function createLife({ scene, camera, heroHeight = 3.6, seed = 1, wind = [
   }
 
   /** Puffs from emitters (chimney smoke, steam, a kettle): at = [[x, y, z] | { object, offset: [x, y, z] }]. An emitter on
-   *  an object puffs only while that object stands upright (a chimney lying folded does not smoke). */
-  function puffs({ at = [], perEmitter = 3, life = 4.5, rise = 0.45, size = [0.2, 0.45], drift = 0.33, wobble = 0.075, spin = 0.5, colors = ['#f3e8d2', '#ece0c8'], cut = 'puff', day = 1, night: nt = 0 } = {}) {
-    const n = Math.max(1, at.length * perEmitter), mesh = pool(shapeGeo(cut), n, { map: cut === 'puff' ? puffTexture() : null }), S = new Float32Array(n * 2); // phase, sizeJitter
+   *  an object puffs only while that object stands upright (a chimney lying folded does not smoke). opacity < 1 lets
+   *  the scraps fade into the page (thin tissue rather than card). */
+  function puffs({ at = [], perEmitter = 3, life = 4.5, rise = 0.45, size = [0.2, 0.45], drift = 0.33, wobble = 0.075, spin = 0.5, colors = ['#f3e8d2', '#ece0c8'], cut = 'puff', opacity = 1, day = 1, night: nt = 0 } = {}) {
+    const n = Math.max(1, at.length * perEmitter), mesh = pool(shapeGeo(cut), n, { map: cut === 'puff' ? puffTexture() : null, opacity }), S = new Float32Array(n * 2); // phase, sizeJitter
     return add({ day, night: nt, mesh, reset(r) { colourAll(mesh, n, colors, r); for (let i = 0; i < n; i++) { S[i * 2] = r(); S[i * 2 + 1] = lerp(0.85, 1.15, r()); } },
       update() {
         let shown = 0;

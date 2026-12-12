@@ -326,7 +326,7 @@ if (!flags.TEST) {
   life.fallers({ count: 60, cut: 'leaf', colors: [C.leafA, C.leafB, C.leafC, '#a8452a'], size: [0.2, 0.3], land: 9 });
   life.flock({ size: 5, height: 3.4, colors: ['#f6f1e6', '#e9e2d4'] });
   life.flyers({ count: 8, colors: ['#fff6e0', '#f6c64a', '#ef8a3c'], anchors: LIFE.flowers.slice(0, 8), roam: 1.4 });
-  life.puffs({ at: LIFE.chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.2, 0.45], colors: ['#f3e8d2', '#ece0c8'] });   // paper discs with a cut spiral, just above the chimney
+  life.puffs({ at: LIFE.chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.11, 0.27], opacity: 0.72, colors: ['#e2d6bf', '#d8cbb0'] });   // small faint tissue scraps, just above the chimney
   life.cloudShadows({ count: 4 });
   for (const [h, roam] of LIFE.floaters) life.critter(h.group, { behaviour: 'float', roam });
   for (const [h, behaviour] of LIFE.creatures) life.critter(h.group, { behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 });
