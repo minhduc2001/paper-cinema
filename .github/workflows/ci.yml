@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Syntax check JavaScript
+        run: find assets -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Syntax check Python
+        run: python -m py_compile scripts/*.py
+
+  smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright numpy pillow
+          python -m playwright install --with-deps chromium
+      # capture.py exits non-zero on any page error, a page that never becomes ready or a clipping hero.
+      # The runners have no GPU: --gl software renders WebGL with SwiftShader.
+      - name: Render the 2D template
+        run: python scripts/capture.py assets overview --page templates/popup-2d/index.html --out "$RUNNER_TEMP/frames-2d"
+      - name: Render the 3D template
+        run: python scripts/capture.py assets overview midrise --page templates/popup-3d/index.html --gl software --ready-timeout 600 --out "$RUNNER_TEMP/frames-3d"
+      - name: Upload frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-frames
+          path: |
+            ${{ runner.temp }}/frames-2d
+            ${{ runner.temp }}/frames-3d
+          if-no-files-found: ignore
