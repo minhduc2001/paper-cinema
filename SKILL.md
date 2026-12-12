@@ -9,7 +9,7 @@ description: >-
   (pop-up, papercraft, paper diorama, paper cinema, cut-out, made of paper, handmade, storybook). Not for real folding instructions,
   printable craft patterns, or paper as in documents.
 license: MIT
-compatibility: Templates and kit run in any modern browser (three.js r187 via CDN). Scripts need Python 3 with numpy and Pillow; capture.py also needs Playwright with Chrome, and ffmpeg for video. Image generation is optional, used only when the user asks.
+compatibility: Templates and kit run in any modern browser (three.js r187 via CDN). Scripts need Python 3 with numpy and Pillow; capture.py also needs Playwright with Chrome (a GPU is optional; --gl software renders with SwiftShader), and ffmpeg for video. Image generation is optional, used only when the user asks.
 metadata:
   author: maiductuan
   version: "1.0.0"
@@ -21,8 +21,8 @@ One style, any subject: a pop-up diorama seen from inside. Illustrated cards, pr
 and cut out, stand up from a printed ground on hinges; they rise with a springy overshoot and settle, cast soft
 shadows, coloured by the world, on the ground and on each other, and are seen through a long macro lens looking down
 into the world, with a shallow tilt-shift focus band, as if a real paper model were photographed. Everything here
-comes from a shipped browser game in this style and was paid for in critic rounds and user feedback; the numbers are
-starting points that held up, not decoration. The brief always wins over these defaults.
+was distilled from building a papercraft browser game in this style and refined over critique rounds and user
+feedback; the numbers are starting points that held up there, not decoration or guarantees. The brief always wins over these defaults.
 
 This skill teaches a method: what makes the style read, how to construct and print any piece, how to light, frame,
 move, animate and check it. The prompt and the user's references decide the world (section 2): its palette, ground,
@@ -225,7 +225,7 @@ Read only what the task needs, when it needs it (all files in `references/`). Th
   the camera controller, `checkContinuity`, light over time with `H.mixMood`; and how a film differs from the game: a
   moving camera, a bigger subject, more going on), `narrated-film.md` (for narrated stories/Reels: narration-first
   `shots.js`, motivated WS/MS/MCU/CU shot ladders, shared `posAt(t)`, dynamic per-shot DOF, restrained effects, neural
-  `Chirp3-HD` / Gemini TTS voiceover, and paper overlays), `formats.md` (sizes, safe areas, export) and `sound.md`, on
+  voiceover from Cloud TTS Chirp 3 HD or Gemini TTS (a workflow, no script ships), and paper overlays), `formats.md` (sizes, safe areas, export) and `sound.md`, on
   the 3D path. `capture.py <project> shot:time=12.5` is a still at a film time. `python scripts/capture.py <project>
   clip:timeline=10,60 --size reel --audio --verify-frames 4` renders it on the fixed clock, mixes the paper sounds
   with the score and checks the MP4. The 2D path films only a walking hero's world, with no scripted camera and no
