@@ -679,7 +679,7 @@ bursts (confetti, sparks): `const b = life.bursts({ capacity, colors }); b.spawn
 import { createLife } from 'paper-cinema/lib/paper-life.js';
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 7, wind: [0.94, 0.34] });
 life.fallers({ count: 460, cut: 'flake', colors: ['#ffffff', '#fbf6ee'], size: [0.07, 0.12], fall: [0.8, 1.4], sway: 0.27, land: 2.6 });
-life.puffs({ at: [house.userData.chimneyTop], rise: 0.45, life: 4.5 });   // cut 'puff': a disc with a cut spiral
+life.puffs({ at: [house.userData.chimneyTop], rise: 0.45, life: 4.5, size: [0.11, 0.27], opacity: 0.72 });   // cut 'puff': small faint paper scraps
 life.flock({ height: 3.4, colors: ['#f6f1e6'] });
 life.critter(deer.group, { behaviour: 'shy', hero: H.hero.group.position, walk: H.walk });   // no hero: omit `hero`
 life.setNight({ night: 1, dusk: 0.5 }[H.flags.MOOD] ?? 0);

@@ -4,7 +4,7 @@ Multi-shot vertical (9:16) and widescreen (16:9) storytelling works when voiceov
 
 ## 1. Narration-first pipeline (`audio -> shots.js -> scene.js -> composite`)
 
-Never guess narration pacing inside `scene.js`. Generate the spoken narration first so every visual cut lands cleanly on spoken meaning:
+Never guess narration pacing inside `scene.js`. Generate the spoken narration first so every visual cut lands cleanly on spoken meaning. This is a workflow, not a shipped tool: the repo has no script that calls a TTS service or writes `shots.js` / `timeline.json`, so write that small script for the project (the shapes below are the contract the scene reads):
 
 1. **Synthesize per-line speech clips** -> probe exact durations -> pack per-shot windows with short natural pauses (`~0.35–0.70 s` before act changes, `~0.15–0.35 s` inside acts) -> pad or trim cleanly to target length (`120.000 s` for a 2-minute Reel).
 2. **Export `shots.js` + `timeline.json`**:
@@ -19,12 +19,12 @@ One wide shot per act feels distant and repetitive. Plan **2–4 shots per act**
 | Shot type | `dist` (9:16) | `pitchDeg` | `azim` / move | Narrative role |
 |---|---|---|---|---|
 | **WS** (Wide Establishing) | `38–48` | `40–46` | Crane in/up or slow arc | Geographic context, act reveal, solemn finale boom-up |
-| **MS** (Medium Scene) | `28–36` | `37–41` | Push-in or rally sweep | Group confrontation, citadel assault, march preparation |
-| **MCU** (Medium Close-Up) | `23–28` | `35–38` | Orbit (`±0.24 rad`) or tracking truck | Altar ritual, village harvest, fleet landing, gate pass-by |
-| **CU** (Hero Close-Up) | `18–23` | `32–36` | Tight dolly-in or pan | **Named heroes**, fleeing boat, watchtower lookout, water lanterns |
+| **MS** (Medium Scene) | `28–36` | `37–41` | Push-in or rally sweep | Group gathering, a crowd arriving, preparations before a journey |
+| **MCU** (Medium Close-Up) | `23–28` | `35–38` | Orbit (`±0.24 rad`) or tracking truck | A shared task (a harvest, a market stall), a boat coming ashore, passing through a gate |
+| **CU** (Hero Close-Up) | `18–23` | `32–36` | Tight dolly-in or pan | **Named heroes**, a vehicle on the move, a lookout, a key prop (a lantern, a letter) |
 
 Rules for tight shots in a tabletop world:
-- **Zero sky or horizon leaks:** Keep foreground backdrop clusters / karst ridges / trees stacked behind the zone so pitches down to `32 deg` still fill 100 % of the top frame edge with printed world.
+- **Zero sky or horizon leaks:** Keep backdrop clusters (hills, ridges, trees, buildings) stacked behind the zone so pitches down to `32 deg` still fill 100 % of the top frame edge with printed world.
 - **Single-source-of-truth motion (`posAt(t)`):** Any moving hero, mount, or vehicle that the camera tracks MUST compute `(x, z, yaw)` from one shared pure function called by both `H.onStep` (mover) and `camEval` (tracking shot). Hardcoding a separate approximation in `camEval` causes the camera to miss the subject mid-shot.
 - **Vertical 9:16 safe-box centering:** Offset the look-at target slightly forward so the hero sits cleanly inside the universal 9:16 safe box (`x: 120–888`, subject `y: 420–1060`):
   ```js
@@ -45,20 +45,22 @@ Rules for tight shots in a tabletop world:
 
 Every effect should serve the story, never show off the renderer:
 - Keep **3–5 subtle ambient `paper-life` layers** tuned to the world and time of day (e.g., drifting leaves, warm sunlit dust motes, distant bird flock, chimney smoke, night fireflies over water).
-- Cap `life.bursts` (petals, confetti, sparks) to **at most 1–2 earned narrative climaxes** per film (for example, a citadel banner swap or festival release).
+- Cap `life.bursts` (petals, confetti, sparks) to **at most 1–2 earned narrative climaxes** per film (for example, the moment a goal is reached or a festival begins).
 - **Ban in 3D paper-cinema:** camera shake, lens flares, whip-pans, particle storms filling the sharp band, flashy digital wipes/zoom-blurs, or glowing neon overlays.
 - Use clean straight cuts (`checkContinuity(..., { cuts })`) paired with gentle post-production fades at the outer bookends only (`fade=t=in:st=0:d=0.45`, `fade=t=out:st=L-0.9:d=0.9`).
 
-## 4. Studio-quality voiceover (Gemini / Cloud TTS `Chirp3-HD`) & `-16 LUFS` mix
+## 4. Studio-quality voiceover (Cloud TTS Chirp 3 HD or Gemini TTS) & `-16 LUFS` mix
 
-Prefer natural studio neural voices over robotic free synthesizers (`gTTS`, `espeak`, monotonic SAPI):
+This repo ships no TTS script: the steps below are a workflow to follow with your own credentials and tools. Prefer
+natural studio neural voices over robotic free synthesizers (`gTTS`, `espeak`, monotonic SAPI). Two separate Google
+options work well (check current docs and pricing; voice names and endpoints change):
 
-1. **Google Cloud TTS Gemini-family `Chirp3-HD` (recommended):**
+1. **Google Cloud Text-to-Speech, Chirp 3 HD voices:**
    - Endpoint: `https://texttospeech.googleapis.com/v1/text:synthesize`
    - Encoding: `LINEAR16` at `48000 Hz`, with native `speakingRate` (`0.96–1.10`) for gentle pacing control without pitch artifacts.
    - Auth: `gcloud auth print-access-token` + billing header `X-Goog-User-Project: <PROJECT_ID>`.
-   - Verified studio voices: Vietnamese `vi-VN-Chirp3-HD-Sulafat`, `vi-VN-Chirp3-HD-Aoede`, `vi-VN-Chirp3-HD-Leda`; English equivalents `en-US-Chirp3-HD-*`.
-2. **Gemini native TTS API:** Probe first when a standard AI Studio `GEMINI_API_KEY` is configured. Note that `AQ.`-prefixed keys can fail on `generativelanguage.googleapis.com` with `ACCESS_TOKEN_TYPE_UNSUPPORTED` — fall straight through to Cloud TTS `Chirp3-HD` with `gcloud` OAuth rather than retrying failing endpoints.
+   - Voice names follow `<locale>-Chirp3-HD-<Name>`, for example `en-US-Chirp3-HD-Aoede` or `vi-VN-Chirp3-HD-Leda`; list what your project can use with the API's `voices.list` before choosing one.
+2. **Gemini TTS (a separate product: Gemini API speech generation, or the Gemini TTS models in Cloud TTS):** Use it when you have credentials for it and want promptable delivery. If a credential is rejected for an endpoint, do not keep retrying: switch to the option your credentials support.
 3. **Basic local/free TTS:** Use only as a last resort if cloud credentials/APIs are unavailable, and disclose the fallback honestly.
 
 **3-layer FFmpeg audio mix (`-16 LUFS`, true peak `<= -1.5 dBFS`):**
